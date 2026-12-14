@@ -786,7 +786,8 @@ BGCODE_CONVERT_EXPORT EResult from_binary_to_ascii(FILE& src_file, FILE& dst_fil
           const std::string_view reduced_line = uncomment(trim(original_line));
           if (!reduced_line.empty())
               ret += std::string(original_line) + "\n";
-          begin_it = ++end_it;
+          // the last line may not end with '\n': never step past data.end()
+          begin_it = (end_it == data.end()) ? end_it : ++end_it;
         }
 
         return ret;
