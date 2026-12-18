@@ -90,7 +90,8 @@ enum class EThumbnailFormat : uint16_t
 {
     PNG,
     JPG,
-    QOI
+    QOI,
+    GLB
 };
 
 struct BGCODE_CORE_EXPORT FileHeader

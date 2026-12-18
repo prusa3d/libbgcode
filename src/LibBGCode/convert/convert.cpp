@@ -306,10 +306,14 @@ static std::string_view uncomment(const std::string_view& str)
 }
 
 template<typename Integer>
-static void to_int(const std::string_view& str, Integer& out) {
+static bool to_int(const std::string_view& str, Integer& out) {
     const std::from_chars_result result = std::from_chars(str.data(), str.data() + str.size(), out);
-    if (result.ec == std::errc::invalid_argument || result.ec == std::errc::result_out_of_range)
+    if (result.ec == std::errc::invalid_argument || result.ec == std::errc::result_out_of_range) {
         out = 0;
+        return false;
+    }
+
+    return true;
 }
 
 BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_file, const BinarizerConfig& config)
@@ -352,6 +356,8 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
     static constexpr const std::string_view ThumbnailJPGEnd   = "thumbnail_JPG end"sv;
     static constexpr const std::string_view ThumbnailQOIBegin = "thumbnail_QOI begin"sv;
     static constexpr const std::string_view ThumbnailQOIEnd   = "thumbnail_QOI end"sv;
+    static constexpr const std::string_view ThumbnailGLBBegin = "thumbnail_GLB begin"sv;
+    static constexpr const std::string_view ThumbnailGLBEnd   = "thumbnail_GLB end"sv;
 
     static constexpr const std::string_view PrusaSlicerConfig = "prusaslicer_config"sv;
     static constexpr const std::string_view PrusaSlicerConfigJson = "prusaslicer_json_config"sv;
@@ -365,14 +371,14 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
         }
         return ret;
     };
-    auto extract_thumbnail_rect = [](const std::string_view& str) {
+    auto extract_thumbnail_rect = [](const std::string_view& str) -> std::optional<std::pair<uint16_t, uint16_t>> {
         std::pair<uint16_t, uint16_t> ret = { 0, 0 };
         const size_t pos = str.find('x');
-        if (pos != std::string_view::npos) {
-            to_int(str.substr(0, pos), ret.first);
-            to_int(str.substr(pos + 1), ret.second);
+        if (pos == std::string_view::npos || !to_int(str.substr(0, pos), ret.first) || !to_int(str.substr(pos + 1), ret.second)) {
+            return std::nullopt;
         }
-      return ret;
+
+        return ret;
     };
 
     EResult res = is_valid_binary_gcode(src_file);
@@ -558,6 +564,10 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
                 reading_thumbnail = EThumbnailFormat::QOI;
                 sv_thumbnail_str = trim(sv_line.substr(ThumbnailQOIBegin.size()));
             }
+            else if (sv_line.find(ThumbnailGLBBegin) == 0) {
+                reading_thumbnail = EThumbnailFormat::GLB;
+                sv_thumbnail_str = trim(sv_line.substr(ThumbnailGLBBegin.size()));
+            }
             if (reading_thumbnail.has_value()) {
                 ThumbnailBlock& thumbnail = binary_data.thumbnails.emplace_back(ThumbnailBlock());
                 thumbnail.params.format = (uint16_t)*reading_thumbnail;
@@ -567,13 +577,14 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
                     return;
                 }
                 const std::string_view sv_rect_str = trim(sv_thumbnail_str.substr(0, pos));
-                std::pair<uint16_t, uint16_t> rect = extract_thumbnail_rect(sv_rect_str);
-                if (rect.first == 0 || rect.second == 0) {
+                const std::optional<std::pair<uint16_t, uint16_t>> rect = extract_thumbnail_rect(sv_rect_str);
+                const bool is_glb = *reading_thumbnail == EThumbnailFormat::GLB;
+                if (!rect.has_value() || (is_glb ? (rect->first != 0 || rect->second != 0) : (rect->first == 0 || rect->second == 0))) {
                     parse_res = EResult::InvalidAsciiGCodeFile;
                     return;
                 }
-                thumbnail.params.width = rect.first;
-                thumbnail.params.height = rect.second;
+                thumbnail.params.width = rect->first;
+                thumbnail.params.height = rect->second;
                 const std::string_view sv_data_size_str = trim(sv_thumbnail_str.substr(pos + 1));
                 size_t data_size;
                 to_int(sv_data_size_str, data_size);
@@ -612,6 +623,13 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
             }
             else if (sv_line.find(ThumbnailQOIEnd) == 0) {
                 if (*reading_thumbnail != EThumbnailFormat::QOI) {
+                    parse_res = EResult::InvalidAsciiGCodeFile;
+                    return;
+                }
+                thumbnail_end = true;
+            }
+            else if (sv_line.find(ThumbnailGLBEnd) == 0) {
+                if (*reading_thumbnail != EThumbnailFormat::GLB) {
                     parse_res = EResult::InvalidAsciiGCodeFile;
                     return;
                 }
@@ -877,6 +895,7 @@ BGCODE_CONVERT_EXPORT EResult from_binary_to_ascii(FILE& src_file, FILE& dst_fil
         case EThumbnailFormat::PNG: { format = "thumbnail"; break; }
         case EThumbnailFormat::JPG: { format = "thumbnail_JPG"; break; }
         case EThumbnailFormat::QOI: { format = "thumbnail_QOI"; break; }
+        case EThumbnailFormat::GLB: { format = "thumbnail_GLB"; break; }
         }
         if (!write_line("\n;\n; " + format + " begin " + std::to_string(thumbnail_block.params.width) + "x" + std::to_string(thumbnail_block.params.height) +
             " " + std::to_string(encoded.length()) + "\n"))

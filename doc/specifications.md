@@ -137,7 +137,10 @@ Possible values for `Format` are:
 0 = PNG format
 1 = JPG format
 2 = QOI format
+3 = GLB format
 ```
+
+`Width` and `Height` must be **0** for the GLB format and non-zero for all other formats.
 
 ### Print metadata
 Table of key-value pairs of print metadata, such as print time or material consumed, etc.

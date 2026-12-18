@@ -184,7 +184,8 @@ PYBIND11_MODULE(MODULE_NAME, m) {
     py::enum_<core::EThumbnailFormat>(m, "EThumbnailFormat")
         .value("PNG", core::EThumbnailFormat::PNG)
         .value("JPG", core::EThumbnailFormat::JPG)
-        .value("QOI", core::EThumbnailFormat::QOI);
+        .value("QOI", core::EThumbnailFormat::QOI)
+        .value("GLB", core::EThumbnailFormat::GLB);
 
     py::class_<core::FileHeader>(m, "FileHeader")
         .def(py::init<>())
