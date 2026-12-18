@@ -1,12 +1,5 @@
 set(Convert_DOWNSTREAM_DEPS "")
 
-set(Boost_VER 1.78)
-find_package(Boost ${Boost_VER} REQUIRED)
-if (NOT BUILD_SHARED_LIBS)
-    list(APPEND Convert_DOWNSTREAM_DEPS "Boost_${Boost_VER}")
-    # append all the libs that are required privately for Core
-endif ()
-
 # Convert component
 add_library(${_libname}_convert
     convert.cpp
@@ -30,6 +23,5 @@ target_include_directories(${_libname}_convert
 )
 
 target_link_libraries(${_libname}_convert PUBLIC ${_libname}_binarize ${_libname}_core)
-target_link_libraries(${_libname}_convert PRIVATE Boost::boost)
 
 set(Convert_DOWNSTREAM_DEPS ${Convert_DOWNSTREAM_DEPS} PARENT_SCOPE)
