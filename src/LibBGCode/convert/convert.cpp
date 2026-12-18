@@ -642,7 +642,7 @@ BGCODE_CONVERT_EXPORT EResult from_ascii_to_binary(FILE& src_file, FILE& dst_fil
                 }
                 ThumbnailBlock& thumbnail = binary_data.thumbnails.back();
                 auto sv_line_bytes = reinterpret_cast<const std::byte*>(sv_line.data());
-                thumbnail.data.insert(thumbnail.data.begin() + curr_thumbnail_data_loaded, sv_line_bytes, sv_line_bytes + sv_line.size());
+                std::copy(sv_line_bytes, sv_line_bytes + sv_line.size(), thumbnail.data.begin() + curr_thumbnail_data_loaded);
                 curr_thumbnail_data_loaded += sv_line.size();
                 processed_lines.emplace_back(lines_counter++);
                 return;
@@ -881,15 +881,12 @@ BGCODE_CONVERT_EXPORT EResult from_binary_to_ascii(FILE& src_file, FILE& dst_fil
         if (!write_line("\n;\n; " + format + " begin " + std::to_string(thumbnail_block.params.width) + "x" + std::to_string(thumbnail_block.params.height) +
             " " + std::to_string(encoded.length()) + "\n"))
             return EResult::WriteError;
-        while (encoded.size() > max_row_length) {
-            if (!write_line("; " + encoded.substr(0, max_row_length) + "\n"))
+        for (size_t row_start = 0; row_start < encoded.size(); row_start += max_row_length) {
+            if (!write_line("; " + encoded.substr(row_start, max_row_length) + "\n")) {
                 return EResult::WriteError;
-            encoded = encoded.substr(max_row_length);
+            }
         }
-        if (encoded.size() > 0) {
-            if (!write_line("; " + encoded + "\n"))
-                return EResult::WriteError;
-        }
+
         if (!write_line("; " + format + " end\n;\n"))
             return EResult::WriteError;
 
